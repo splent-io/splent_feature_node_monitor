@@ -6,14 +6,14 @@
 
 {% block content %}
 <style nonce="{{ csp_nonce() }}">
-.nm-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(22rem, 1fr)); gap: 1rem; }
+.nm-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(22rem, 100%), 1fr)); gap: 1rem; }
 .nm-card { background: var(--s-surface, #fff); border: 1px solid var(--s-border, #dfe3ea); border-radius: .6rem; padding: 1.1rem 1.2rem; }
 .nm-card h2 { display: flex; align-items: center; gap: .55rem; font-size: 1.15rem; margin: 0 0 .2rem; }
 .nm-card h2 .nm-dot { width: .65rem; height: .65rem; }
 .nm-state { font-size: .8rem; color: var(--s-text-secondary, #5b6678); margin-bottom: .9rem; }
 .nm-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: .75rem; margin-bottom: .9rem; }
 .nm-stat { border: 1px solid var(--s-border-light, #edf0f5); border-radius: .45rem; padding: .55rem .65rem; }
-.nm-stat small { display: block; color: var(--s-text-muted, #7a879b); font-size: .72rem; text-transform: uppercase; letter-spacing: .04em; }
+.nm-stat small { display: block; color: var(--s-text-muted, #5d6b82); font-size: .75rem; text-transform: uppercase; letter-spacing: .04em; }
 .nm-stat strong { display: block; font-size: 1.35rem; font-variant-numeric: tabular-nums; line-height: 1.25; }
 .nm-stat span { font-size: .75rem; color: var(--s-text-secondary, #5b6678); font-variant-numeric: tabular-nums; }
 .nm-spark { display: block; width: 100%; height: 34px; margin-top: .3rem; }
@@ -22,12 +22,12 @@
 .nm-mem { margin-bottom: .9rem; font-size: .82rem; }
 .nm-mem .nm-bar { height: .6rem; margin: .35rem 0 .25rem; }
 .nm-mem .nm-legend { display: flex; justify-content: space-between; color: var(--s-text-secondary, #5b6678); font-variant-numeric: tabular-nums; }
-.nm-section { font-size: .72rem; text-transform: uppercase; letter-spacing: .04em; color: var(--s-text-muted, #7a879b); margin: .8rem 0 .35rem; }
+.nm-section { font-size: .75rem; text-transform: uppercase; letter-spacing: .04em; color: var(--s-text-muted, #5d6b82); margin: .8rem 0 .35rem; }
 .nm-list { list-style: none; padding: 0; margin: 0; font-size: .85rem; }
 .nm-list li { padding: .2rem 0; border-bottom: 1px solid var(--s-border-light, #edf0f5); }
 .nm-list li:last-child { border-bottom: 0; }
 .nm-procs { width: 100%; font-size: .8rem; font-variant-numeric: tabular-nums; }
-.nm-procs th { font-weight: 600; color: var(--s-text-muted, #7a879b); font-size: .72rem; text-transform: uppercase; }
+.nm-procs th { font-weight: 600; color: var(--s-text-muted, #5d6b82); font-size: .75rem; text-transform: uppercase; }
 .nm-procs td, .nm-procs th { padding: .2rem .3rem; border-bottom: 1px solid var(--s-border-light, #edf0f5); }
 .nm-procs td.r, .nm-procs th.r { text-align: right; }
 </style>
