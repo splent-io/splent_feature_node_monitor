@@ -1,25 +1,40 @@
 """
 node_monitor feature configuration.
 
-Reads this feature's environment variables into Flask app.config, which is
-what templates and services see.
-
-Every variable read here belongs under [tool.splent.config] in
-pyproject.toml as well, with the same default. That block is how a product
-learns the knob exists and what happens if it leaves it alone, and the two
-disagreeing means behaviour depends on whether product:env --merge has run.
-
-To regenerate from source code: splent feature:inject-config splent_feature_node_monitor
+NODE_MONITOR_TOKEN
+    The secret the agent on each machine sends (``Authorization: Bearer``)
+    with its readings. Empty (the default) turns the telemetry endpoint off:
+    it answers 503 and nothing is recorded.
+NODE_MONITOR_STALE_SECONDS
+    A machine whose last reading is older than this shows as offline.
+    Default 30.
+NODE_MONITOR_HISTORY_MINUTES
+    How far back the readings are kept and drawn. Default 60.
+NODE_MONITOR_POLL_SECONDS
+    How often the open pages ask for fresh readings. Default 5.
 """
 
-# Used once the feature reads environment variables below.
-import os  # noqa: F401
+import os
+
+
+def _int(name, default, lo, hi):
+    try:
+        value = int(os.getenv(name, default))
+    except (TypeError, ValueError):
+        return default
+    return min(max(value, lo), hi)
 
 
 def inject_config(app):
     app.config.update(
         {
-            # Add your feature's env vars here, e.g.:
-            # "NODE_MONITOR_PATH": os.getenv("NODE_MONITOR_PATH", "node_monitor"),
+            "NODE_MONITOR_TOKEN": os.getenv("NODE_MONITOR_TOKEN", "").strip(),
+            "NODE_MONITOR_STALE_SECONDS": _int(
+                "NODE_MONITOR_STALE_SECONDS", 30, 5, 3600
+            ),
+            "NODE_MONITOR_HISTORY_MINUTES": _int(
+                "NODE_MONITOR_HISTORY_MINUTES", 60, 5, 1440
+            ),
+            "NODE_MONITOR_POLL_SECONDS": _int("NODE_MONITOR_POLL_SECONDS", 5, 2, 300),
         }
     )

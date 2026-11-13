@@ -37,3 +37,6 @@ recursive-include src/splent_io/splent_feature_node_monitor/translations *.mo *.
 
 # Alembic migration config and scripts
 recursive-include src/splent_io/splent_feature_node_monitor/migrations *.py *.ini *.mako
+
+# The agent each machine runs: copied there as it is.
+recursive-include src/splent_io/splent_feature_node_monitor/agent *.py *.service *.sh

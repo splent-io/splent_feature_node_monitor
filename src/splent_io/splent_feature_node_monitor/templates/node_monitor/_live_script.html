@@ -1,0 +1,119 @@
+{# Keeps the header chip and every [data-node-live="N"] fresh: asks
+   /machines/api/live every few seconds while the tab is visible. On
+   /machines it asks for the history too and hands everything to the page
+   (event "node-monitor"). #}
+<style nonce="{{ csp_nonce() }}">
+.nm-live { margin-top: .6rem; padding-top: .55rem; border-top: 1px dashed var(--s-border, #dfe3ea); font-size: .8rem;
+  color: var(--s-text-secondary, #5b6678); font-variant-numeric: tabular-nums; }
+.nm-live .nm-line { display: flex; align-items: center; gap: .45rem; flex-wrap: wrap; }
+.nm-live b { color: var(--s-text, #1d2433); font-weight: 600; }
+.nm-bar { position: relative; height: .4rem; border-radius: 999px; background: var(--s-border-light, #edf0f5); margin-top: .4rem; overflow: hidden; }
+.nm-bar > span { position: absolute; inset: 0 auto 0 0; border-radius: 999px; background: var(--s-primary, #0060e6); transition: width .4s; }
+.nm-bar > span.hot { background: var(--s-warning, #b25e09); }
+.nm-bar > i { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--s-text, #1d2433); transition: left .4s; }
+</style>
+<script type="application/json" id="nm-words" nonce="{{ csp_nonce() }}">{{ {
+  "online": _("Online"),
+  "offline": _("Not reporting"),
+  "never": _("No data yet"),
+  "real": _("Real use"),
+  "of": _("of"),
+  "booked": _("booked"),
+  "seconds": _("%(num)s s ago", num="{n}"),
+  "minutes": _("%(num)s min ago", num="{n}"),
+  "hours": _("%(num)s h ago", num="{n}"),
+  "memory": _("Memory"),
+} | tojson }}</script>
+<script nonce="{{ csp_nonce() }}">
+(function () {
+  var url = "{{ url_for('node_monitor.live') }}" + ({{ 'true' if on_page else 'false' }} ? "?history=1" : "");
+  var every = {{ poll * 1000 }};
+  var words = {};
+  try { words = JSON.parse(document.getElementById("nm-words").textContent); } catch (e) {}
+  var NM = window.NodeMonitor = window.NodeMonitor || {};
+
+  function num(v, digits) {
+    if (v === null || v === undefined || isNaN(v)) return "—";
+    return Number(v).toLocaleString(document.documentElement.lang || undefined,
+      {maximumFractionDigits: digits === undefined ? 0 : digits});
+  }
+  function ago(s) {
+    if (s === null || s === undefined) return "";
+    if (s < 90) return words.seconds.replace("{n}", s);
+    if (s < 5400) return words.minutes.replace("{n}", Math.round(s / 60));
+    return words.hours.replace("{n}", Math.round(s / 3600));
+  }
+  function el(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text !== undefined) e.textContent = text;
+    return e;
+  }
+  NM.num = num; NM.ago = ago; NM.el = el; NM.words = words;
+
+  function chip(n) {
+    var box = document.querySelector('[data-nm-chip-node="' + n.n + '"]');
+    if (!box) return;
+    box.querySelector(".nm-dot").className = "nm-dot " + (n.online ? "on" : "off");
+    var val = box.querySelector(".nm-val");
+    val.textContent = n.online
+      ? "GPU " + num(n.gpu) + " % · " + num(n.mem_used_gb) + " GB"
+      : (n.seen ? words.offline : words.never);
+    box.title = n.online ? "" : (n.seen ? ago(n.age) : "");
+  }
+
+  function card(n) {
+    document.querySelectorAll('[data-node-live="' + n.n + '"]').forEach(function (box) {
+      box.replaceChildren();
+      box.className = "nm-live";
+      var line = el("div", "nm-line");
+      line.appendChild(el("i", "nm-dot " + (n.online ? "on" : "off")));
+      if (!n.online) {
+        line.appendChild(el("span", "", n.seen ? words.offline + " · " + ago(n.age) : words.never));
+        box.appendChild(line);
+        return;
+      }
+      line.appendChild(el("span", "", words.real + ":"));
+      line.appendChild(el("b", "", "CPU " + num(n.cpu) + " %"));
+      line.appendChild(el("b", "", "GPU " + num(n.gpu) + " %"));
+      line.appendChild(el("b", "", num(n.mem_used_gb) + " " + words.of + " " + num(n.mem_total_gb) + " GB"));
+      box.appendChild(line);
+      var bar = el("div", "nm-bar");
+      bar.setAttribute("role", "img");
+      bar.setAttribute("aria-label", words.memory + ": " + num(n.mem_used_gb) + " GB, " + num(n.booked_gb) + " GB " + words.booked);
+      var fill = el("span", n.mem_pct > 90 ? "hot" : "");
+      fill.style.width = Math.min(n.mem_pct || 0, 100) + "%";
+      bar.appendChild(fill);
+      if (n.mem_total_gb) {
+        var mark = el("i");
+        mark.style.left = Math.min(n.booked_gb / n.mem_total_gb * 100, 100) + "%";
+        mark.title = num(n.booked_gb) + " GB " + words.booked;
+        bar.appendChild(mark);
+      }
+      box.appendChild(bar);
+    });
+  }
+
+  var busy = false;
+  function tick() {
+    if (document.hidden || busy) return;
+    busy = true;
+    fetch(url, {credentials: "same-origin", headers: {"Accept": "application/json"}})
+      .then(function (r) {
+        var json = (r.headers.get("Content-Type") || "").indexOf("application/json") === 0;
+        return r.ok && json ? r.json() : null;
+      })
+      .then(function (data) {
+        if (!data || !data.nodes) return;
+        data.nodes.forEach(function (n) { chip(n); card(n); });
+        NM.last = data;
+        document.dispatchEvent(new CustomEvent("node-monitor", {detail: data}));
+      })
+      .catch(function () {})
+      .then(function () { busy = false; });
+  }
+  tick();
+  setInterval(tick, every);
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) tick(); });
+})();
+</script>

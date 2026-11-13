@@ -10,13 +10,13 @@ class SplentFeatureNodeMonitorBehavior(TaskSet):
     def index(self):
         # 200 when the route is public, 302 when it requires login.
         with self.client.get(
-            "/node_monitor", allow_redirects=False, catch_response=True
+            "/machines", allow_redirects=False, catch_response=True
         ) as response:
             if response.status_code in (200, 302):
                 response.success()
             else:
                 response.failure(
-                    f"SplentFeatureNodeMonitor index returned {response.status_code}"
+                    f"SplentFeatureNodeMonitor machines page returned {response.status_code}"
                 )
 
 

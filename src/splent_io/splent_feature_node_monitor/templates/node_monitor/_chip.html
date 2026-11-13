@@ -1,0 +1,20 @@
+{# The header chip: each machine, a dot (reporting or not) and its GPU and
+   memory now. Filled by _live_script.html; a link to /machines. #}
+<style nonce="{{ csp_nonce() }}">
+.nm-chip { display: inline-flex; align-items: center; gap: .9rem; padding: .3rem .75rem; margin-right: .5rem;
+  border: 1px solid var(--s-border, #dfe3ea); border-radius: 999px; font-size: .8rem; line-height: 1.2;
+  color: var(--s-text, #1d2433); text-decoration: none; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.nm-chip:hover { background: var(--s-surface-hover, #f7f9fc); color: inherit; }
+.nm-chip .nm-node { display: inline-flex; align-items: center; gap: .35rem; }
+.nm-chip b { font-weight: 600; }
+.nm-chip .nm-val { color: var(--s-text-secondary, #5b6678); }
+.nm-dot { width: .5rem; height: .5rem; border-radius: 50%; background: #a8b1bf; flex: none; }
+.nm-dot.on { background: var(--s-success, #12805c); box-shadow: 0 0 0 3px color-mix(in srgb, var(--s-success, #12805c) 20%, transparent); }
+.nm-dot.off { background: var(--s-danger, #c8323c); }
+@media (max-width: 991px) { .nm-chip .nm-val { display: none; } }
+</style>
+<a class="nm-chip" href="{{ url_for('node_monitor.index') }}" data-nm-chip title="{{ _('What the machines are doing now') }}">
+  {% for name in names %}
+  <span class="nm-node" data-nm-chip-node="{{ loop.index }}"><i class="nm-dot" aria-hidden="true"></i><b>{{ name }}</b><span class="nm-val">…</span></span>
+  {% endfor %}
+</a>

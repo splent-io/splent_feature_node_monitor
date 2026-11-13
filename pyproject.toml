@@ -39,23 +39,34 @@ exclude = ["*.tests", "*.tests.*"]
 cli_version = "1.63.1"
 
 [tool.splent.contract]
-description = "node_monitor feature"
+description = "What each machine is doing, live: an agent per machine posts its CPU, memory, GPU and processes; signed-in people see them next to what is booked"
+archetype = "full"
 
 [tool.splent.contract.provides]
-routes = ["/node_monitor"]
+routes     = ["/machines", "/machines/api/live", "/machines/api/telemetry"]
 blueprints = ["node_monitor_bp"]
-models = []
-commands = []
+models     = ["NodeSample"]
+commands   = []
+hooks      = []
+services   = ["NodeMonitorService"]
+signals    = []
+translations = ["es"]
+docker     = []
 
 [tool.splent.contract.requires]
-features = []
-env_vars = []
+features = ["auth", "reservations"]
+env_vars = ["NODE_MONITOR_TOKEN"]
+signals  = []
 
 [tool.splent.contract.extensible]
-services = []
-templates = []
-models = []
-hooks = []
-routes = false
+services  = ["NodeMonitorService"]
+templates = ["node_monitor/index.html", "node_monitor/_chip.html", "node_monitor/_live_script.html"]
+models    = ["NodeSample"]
+hooks     = []
+routes    = true
 
 [tool.splent.config]
+NODE_MONITOR_TOKEN = ""
+NODE_MONITOR_STALE_SECONDS = "30"
+NODE_MONITOR_HISTORY_MINUTES = "60"
+NODE_MONITOR_POLL_SECONDS = "5"

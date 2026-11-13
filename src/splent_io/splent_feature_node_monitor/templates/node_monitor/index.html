@@ -1,10 +1,158 @@
-{% extends "base_template.html" %}
+{% extends shell('app') %}
 
-{% block title %}NodeMonitor{% endblock %}
+{% block title %}{{ _('Machines') }}{% endblock %}
+
+{% macro val(v, digits=0) %}{% if v is not defined or v is none %}—{% else %}{{ '%.*f'|format(digits, v) }}{% endif %}{% endmacro %}
 
 {% block content %}
+<style nonce="{{ csp_nonce() }}">
+.nm-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(22rem, 1fr)); gap: 1rem; }
+.nm-card { background: var(--s-surface, #fff); border: 1px solid var(--s-border, #dfe3ea); border-radius: .6rem; padding: 1.1rem 1.2rem; }
+.nm-card h2 { display: flex; align-items: center; gap: .55rem; font-size: 1.15rem; margin: 0 0 .2rem; }
+.nm-card h2 .nm-dot { width: .65rem; height: .65rem; }
+.nm-state { font-size: .8rem; color: var(--s-text-secondary, #5b6678); margin-bottom: .9rem; }
+.nm-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: .75rem; margin-bottom: .9rem; }
+.nm-stat { border: 1px solid var(--s-border-light, #edf0f5); border-radius: .45rem; padding: .55rem .65rem; }
+.nm-stat small { display: block; color: var(--s-text-muted, #7a879b); font-size: .72rem; text-transform: uppercase; letter-spacing: .04em; }
+.nm-stat strong { display: block; font-size: 1.35rem; font-variant-numeric: tabular-nums; line-height: 1.25; }
+.nm-stat span { font-size: .75rem; color: var(--s-text-secondary, #5b6678); font-variant-numeric: tabular-nums; }
+.nm-spark { display: block; width: 100%; height: 34px; margin-top: .3rem; }
+.nm-spark path { fill: none; stroke: var(--s-primary, #0060e6); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.nm-spark path.area { fill: color-mix(in srgb, var(--s-primary, #0060e6) 10%, transparent); stroke: none; }
+.nm-mem { margin-bottom: .9rem; font-size: .82rem; }
+.nm-mem .nm-bar { height: .6rem; margin: .35rem 0 .25rem; }
+.nm-mem .nm-legend { display: flex; justify-content: space-between; color: var(--s-text-secondary, #5b6678); font-variant-numeric: tabular-nums; }
+.nm-section { font-size: .72rem; text-transform: uppercase; letter-spacing: .04em; color: var(--s-text-muted, #7a879b); margin: .8rem 0 .35rem; }
+.nm-list { list-style: none; padding: 0; margin: 0; font-size: .85rem; }
+.nm-list li { padding: .2rem 0; border-bottom: 1px solid var(--s-border-light, #edf0f5); }
+.nm-list li:last-child { border-bottom: 0; }
+.nm-procs { width: 100%; font-size: .8rem; font-variant-numeric: tabular-nums; }
+.nm-procs th { font-weight: 600; color: var(--s-text-muted, #7a879b); font-size: .72rem; text-transform: uppercase; }
+.nm-procs td, .nm-procs th { padding: .2rem .3rem; border-bottom: 1px solid var(--s-border-light, #edf0f5); }
+.nm-procs td.r, .nm-procs th.r { text-align: right; }
+</style>
 
-{% endblock %}
+<div class="mb-3">
+  <h1 class="h2 mb-1"><b>{{ _('Machines') }}</b></h1>
+  <p class="text-muted mb-0">{{ _('What each machine is doing right now, refreshed every few seconds. The line on the memory bar marks what is booked: real use above it means something is running outside its booking.') }}</p>
+</div>
 
-{% block scripts %}
+<div class="nm-grid" id="nm-page">
+{% for n in nodes %}
+  <section class="nm-card" data-nm-card="{{ n.n }}" aria-label="{{ n.name }}">
+    <h2><i class="nm-dot {{ 'on' if n.online else 'off' }}" data-f="dot" aria-hidden="true"></i>{{ n.name }}</h2>
+    <div class="nm-state" data-f="state">{% if n.online %}{{ _('Online') }}{% elif n.seen %}{{ _('Not reporting') }}{% else %}{{ _('No data yet') }}{% endif %}</div>
+
+    <div class="nm-stats">
+      <div class="nm-stat"><small>CPU</small><strong data-f="cpu">{{ val(n.cpu) }} %</strong><span>{{ _('load') }} <b data-f="load">{{ val(n.load, 1) }}</b></span>
+        <svg class="nm-spark" data-spark="cpu" viewBox="0 0 100 34" preserveAspectRatio="none" aria-hidden="true"><path class="area"/><path/></svg></div>
+      <div class="nm-stat"><small>GPU</small><strong data-f="gpu">{{ val(n.gpu) }} %</strong><span><b data-f="temp">{{ val(n.temp) }}</b> °C · <b data-f="power">{{ val(n.power) }}</b> W</span>
+        <svg class="nm-spark" data-spark="gpu" viewBox="0 0 100 34" preserveAspectRatio="none" aria-hidden="true"><path class="area"/><path/></svg></div>
+      <div class="nm-stat"><small>{{ _('Memory') }}</small><strong data-f="mem">{{ val(n.mem_used_gb) }} GB</strong><span>{{ _('of') }} <b data-f="memtotal">{{ val(n.mem_total_gb) }}</b> GB</span>
+        <svg class="nm-spark" data-spark="mem" viewBox="0 0 100 34" preserveAspectRatio="none" aria-hidden="true"><path class="area"/><path/></svg></div>
+    </div>
+
+    <div class="nm-mem">
+      <div>{{ _('Memory in use against memory booked') }}</div>
+      <div class="nm-bar" role="img" aria-label="{{ _('Memory') }}"><span data-f="membar"></span><i data-f="memmark"></i></div>
+      <div class="nm-legend"><span>{{ _('In use') }}: <b data-f="mem2">{{ val(n.mem_used_gb) }}</b> GB</span><span>{{ _('Booked now') }}: <b data-f="booked">{{ n.booked_gb }}</b> {{ _('of') }} {{ n.bookable_gb }} GB</span></div>
+    </div>
+
+    <div class="nm-section">{{ _('Running now') }}</div>
+    <ul class="nm-list" data-f="bookings">
+      {% for b in n.bookings %}<li>{{ b.who }} · {{ b.model }} · {{ b.gb }} GB · {{ _('until %(time)s', time=b.until) }}</li>
+      {% else %}<li class="text-muted">{{ _('No booking right now.') }}</li>{% endfor %}
+    </ul>
+
+    <div class="nm-section">{{ _('Disk') }}</div>
+    <div class="small"><b data-f="disk">{{ val(n.disk_used_gb) }}</b> {{ _('of') }} <b data-f="disktotal">{{ val(n.disk_total_gb) }}</b> GB</div>
+
+    {% if admin %}
+    <div class="nm-section">{{ _('Heaviest processes') }}</div>
+    <table class="nm-procs">
+      <thead><tr><th>{{ _('User') }}</th><th>{{ _('Process') }}</th><th class="r">RAM</th><th class="r">GPU</th></tr></thead>
+      <tbody data-f="procs">
+        {% for p in (n.procs or [])[:8] %}<tr><td>{{ p.user }}</td><td>{{ p.name }}</td><td class="r">{{ (p.rss_mb / 1024)|round(1) }} GB</td><td class="r">{{ '●' if p.gpu else '' }}</td></tr>{% endfor %}
+      </tbody>
+    </table>
+    {% endif %}
+  </section>
+{% endfor %}
+</div>
+
+<script type="application/json" id="nm-page-words" nonce="{{ csp_nonce() }}">{{ {
+  "none": _("No booking right now."),
+  "until": _("until %(time)s", time="{t}"),
+  "updated": _("Updated %(when)s", when="{w}"),
+} | tojson }}</script>
+<script nonce="{{ csp_nonce() }}">
+(function () {
+  var page = document.getElementById("nm-page");
+  var more = {};
+  try { more = JSON.parse(document.getElementById("nm-page-words").textContent); } catch (e) {}
+
+  function line(svg, values, top) {
+    var pts = (values || []).map(function (v, i) { return v === null || v === undefined ? null : [i, v]; })
+      .filter(Boolean);
+    var paths = svg.querySelectorAll("path");
+    if (pts.length < 2) { paths[0].setAttribute("d", ""); paths[1].setAttribute("d", ""); return; }
+    var last = values.length - 1 || 1;
+    var d = pts.map(function (p, i) {
+      var x = p[0] / last * 100, y = 33 - Math.min(p[1] / (top || 1), 1) * 31;
+      return (i ? "L" : "M") + x.toFixed(2) + " " + y.toFixed(2);
+    }).join(" ");
+    paths[1].setAttribute("d", d);
+    paths[0].setAttribute("d", d + " L" + (pts[pts.length - 1][0] / last * 100).toFixed(2) + " 34 L" + (pts[0][0] / last * 100).toFixed(2) + " 34 Z");
+  }
+
+  function draw(data) {
+    var NM = window.NodeMonitor || {}, num = NM.num, el = NM.el, w = NM.words || {};
+    if (!num) return;
+    data.nodes.forEach(function (n) {
+      var c = page.querySelector('[data-nm-card="' + n.n + '"]');
+      if (!c) return;
+      function f(name) { return c.querySelector('[data-f="' + name + '"]'); }
+      function set(name, text) { var e = f(name); if (e) e.textContent = text; }
+      f("dot").className = "nm-dot " + (n.online ? "on" : "off");
+      set("state", n.online ? w.online + " · " + more.updated.replace("{w}", NM.ago(n.age))
+                   : (n.seen ? w.offline + " · " + NM.ago(n.age) : w.never));
+      set("cpu", num(n.cpu) + " %"); set("load", num(n.load, 1));
+      set("gpu", num(n.gpu) + " %"); set("temp", num(n.temp)); set("power", num(n.power));
+      set("mem", num(n.mem_used_gb) + " GB"); set("mem2", num(n.mem_used_gb)); set("memtotal", num(n.mem_total_gb));
+      set("booked", num(n.booked_gb)); set("disk", num(n.disk_used_gb)); set("disktotal", num(n.disk_total_gb));
+      var bar = f("membar");
+      bar.style.width = Math.min(n.mem_pct || 0, 100) + "%";
+      bar.className = n.mem_pct > 90 ? "hot" : "";
+      f("memmark").style.left = n.mem_total_gb ? Math.min(n.booked_gb / n.mem_total_gb * 100, 100) + "%" : "0";
+      var list = f("bookings");
+      list.replaceChildren();
+      if (!n.bookings.length) list.appendChild(el("li", "text-muted", more.none));
+      n.bookings.forEach(function (b) {
+        list.appendChild(el("li", "", b.who + " · " + b.model + " · " + b.gb + " GB · " + more.until.replace("{t}", b.until)));
+      });
+      var procs = f("procs");
+      if (procs && n.procs) {
+        procs.replaceChildren();
+        n.procs.slice(0, 8).forEach(function (p) {
+          var tr = el("tr");
+          tr.appendChild(el("td", "", p.user));
+          tr.appendChild(el("td", "", p.name));
+          tr.appendChild(el("td", "r", num(p.rss_mb / 1024, 1) + " GB"));
+          tr.appendChild(el("td", "r", p.gpu ? "●" : ""));
+          procs.appendChild(tr);
+        });
+      }
+      if (n.history) {
+        var h = n.history;
+        line(c.querySelector('[data-spark="cpu"]'), h.cpu, 100);
+        line(c.querySelector('[data-spark="gpu"]'), h.gpu, 100);
+        line(c.querySelector('[data-spark="mem"]'), h.mem, n.mem_total_gb || 1);
+      }
+    });
+  }
+
+  document.addEventListener("node-monitor", function (e) { draw(e.detail); });
+  if (window.NodeMonitor && window.NodeMonitor.last) draw(window.NodeMonitor.last);
+})();
+</script>
 {% endblock %}

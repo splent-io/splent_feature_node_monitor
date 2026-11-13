@@ -1,27 +1,28 @@
-"""
-Template hooks for splent_feature_node_monitor.
+"""The header chip (``layout.navbar.items``) and the script that keeps it,
+and every ``[data-node-live]``, fresh (``layout.scripts``). Both only for
+signed-in people: the readings are not public."""
 
-Register hooks here to inject HTML into the product's layout slots.
-Only register layout.scripts if this feature has compiled frontend assets.
+from flask import current_app, render_template, request
+from flask_login import current_user
 
-Examples:
 
-    from splent_framework.hooks.template_hooks import register_template_hook
-    from flask import render_template, url_for
+def _signed_in() -> bool:
+    return bool(current_user and current_user.is_authenticated)
 
-    # Inject a sidebar fragment
-    def my_sidebar():
-        return render_template("hooks/sidebar_items.html")
 
-    register_template_hook("layout.authenticated_sidebar", my_sidebar)
+def navbar_chip():
+    if not _signed_in():
+        return ""
+    from splent_io.splent_feature_node_monitor.services import node_names
 
-    # Inject the compiled JS bundle (only if assets/dist/ exists)
-    def node_monitor_scripts():
-        return (
-            '<script src="'
-            + url_for("node_monitor.assets", subfolder="dist", filename="splent_feature_node_monitor.bundle.js")
-            + '"></script>'
-        )
+    return render_template("node_monitor/_chip.html", names=node_names())
 
-    register_template_hook("layout.scripts", node_monitor_scripts)
-"""
+
+def live_script():
+    if not _signed_in():
+        return ""
+    return render_template(
+        "node_monitor/_live_script.html",
+        poll=int(current_app.config.get("NODE_MONITOR_POLL_SECONDS", 5)),
+        on_page=request.endpoint == "node_monitor.index",
+    )
