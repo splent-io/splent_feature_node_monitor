@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "splent_feature_node_monitor"
-version = "0.0.1"
+version = "0.1.0"
 readme = "README.md"
 requires-python = ">=3.13"
 license = "LGPL-3.0-or-later"
@@ -54,13 +54,13 @@ translations = ["es"]
 docker     = []
 
 [tool.splent.contract.requires]
-features = ["auth", "reservations"]
-env_vars = ["NODE_MONITOR_TOKEN"]
+features = ["reservations"]
+env_vars = ["NODE_MONITOR_TOKEN", "SPARK_AGENT_INTERVAL", "SPARK_AGENT_NODE", "SPARK_AGENT_TOKEN", "SPARK_AGENT_URL"]
 signals  = []
 
 [tool.splent.contract.extensible]
 services  = ["NodeMonitorService"]
-templates = ["node_monitor/index.html", "node_monitor/_chip.html", "node_monitor/_live_script.html"]
+templates = ["node_monitor/index.html"]
 models    = ["NodeSample"]
 hooks     = []
 routes    = true
