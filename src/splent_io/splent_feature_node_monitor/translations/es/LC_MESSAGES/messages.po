@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PROJECT VERSION\n"
 "Report-Msgid-Bugs-To: EMAIL@ADDRESS\n"
-"POT-Creation-Date: 2026-11-13 16:38+0000\n"
+"POT-Creation-Date: 2026-11-13 23:53+0000\n"
 "PO-Revision-Date: 2026-11-13 16:38+0000\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language: es\n"
@@ -24,22 +24,22 @@ msgstr ""
 msgid "Machines"
 msgstr "Equipos"
 
-#: src/splent_io/splent_feature_node_monitor/templates/node_monitor/_chip.html:16
+#: src/splent_io/splent_feature_node_monitor/templates/node_monitor/_chip.html:19
 msgid "What the machines are doing now"
 msgstr "Lo que hacen los equipos ahora"
 
 #: src/splent_io/splent_feature_node_monitor/templates/node_monitor/_live_script.html:16
-#: src/splent_io/splent_feature_node_monitor/templates/node_monitor/index.html:44
+#: src/splent_io/splent_feature_node_monitor/templates/node_monitor/index.html:43
 msgid "Online"
 msgstr "En línea"
 
 #: src/splent_io/splent_feature_node_monitor/templates/node_monitor/_live_script.html:17
-#: src/splent_io/splent_feature_node_monitor/templates/node_monitor/index.html:44
+#: src/splent_io/splent_feature_node_monitor/templates/node_monitor/index.html:43
 msgid "Not reporting"
 msgstr "Sin señal"
 
 #: src/splent_io/splent_feature_node_monitor/templates/node_monitor/_live_script.html:18
-#: src/splent_io/splent_feature_node_monitor/templates/node_monitor/index.html:44
+#: src/splent_io/splent_feature_node_monitor/templates/node_monitor/index.html:43
 msgid "No data yet"
 msgstr "Sin datos todavía"
 
@@ -48,9 +48,9 @@ msgid "Real use"
 msgstr "Uso real"
 
 #: src/splent_io/splent_feature_node_monitor/templates/node_monitor/_live_script.html:20
-#: src/splent_io/splent_feature_node_monitor/templates/node_monitor/index.html:51
-#: src/splent_io/splent_feature_node_monitor/templates/node_monitor/index.html:58
-#: src/splent_io/splent_feature_node_monitor/templates/node_monitor/index.html:68
+#: src/splent_io/splent_feature_node_monitor/templates/node_monitor/index.html:50
+#: src/splent_io/splent_feature_node_monitor/templates/node_monitor/index.html:57
+#: src/splent_io/splent_feature_node_monitor/templates/node_monitor/index.html:67
 msgid "of"
 msgstr "de"
 
@@ -74,70 +74,75 @@ msgid "%(num)s h ago"
 msgstr "hace %(num)s h"
 
 #: src/splent_io/splent_feature_node_monitor/templates/node_monitor/_live_script.html:25
-#: src/splent_io/splent_feature_node_monitor/templates/node_monitor/index.html:51
-#: src/splent_io/splent_feature_node_monitor/templates/node_monitor/index.html:57
+#: src/splent_io/splent_feature_node_monitor/templates/node_monitor/index.html:50
+#: src/splent_io/splent_feature_node_monitor/templates/node_monitor/index.html:56
 msgid "Memory"
 msgstr "Memoria"
 
-#: src/splent_io/splent_feature_node_monitor/templates/node_monitor/index.html:37
-msgid ""
-"What each machine is doing right now, refreshed every few seconds. The "
-"line on the memory bar marks what is booked: real use above it means "
-"something is running outside its booking."
-msgstr ""
-"Lo que hace cada equipo ahora mismo, actualizado cada pocos segundos. La "
-"raya de la barra de memoria marca lo reservado: si el uso real la pasa, "
-"algo está corriendo fuera de su reserva."
-
-#: src/splent_io/splent_feature_node_monitor/templates/node_monitor/index.html:47
+#: src/splent_io/splent_feature_node_monitor/templates/node_monitor/index.html:46
 msgid "load"
 msgstr "carga"
 
-#: src/splent_io/splent_feature_node_monitor/templates/node_monitor/index.html:56
+#: src/splent_io/splent_feature_node_monitor/templates/node_monitor/index.html:55
 msgid "Memory in use against memory booked"
 msgstr "Memoria en uso frente a memoria reservada"
 
-#: src/splent_io/splent_feature_node_monitor/templates/node_monitor/index.html:58
+#: src/splent_io/splent_feature_node_monitor/templates/node_monitor/index.html:57
 msgid "In use"
 msgstr "En uso"
 
-#: src/splent_io/splent_feature_node_monitor/templates/node_monitor/index.html:58
+#: src/splent_io/splent_feature_node_monitor/templates/node_monitor/index.html:57
 msgid "Booked now"
 msgstr "Reservado ahora"
 
-#: src/splent_io/splent_feature_node_monitor/templates/node_monitor/index.html:61
+#: src/splent_io/splent_feature_node_monitor/templates/node_monitor/index.html:60
 msgid "Running now"
 msgstr "En marcha ahora"
 
-#: src/splent_io/splent_feature_node_monitor/templates/node_monitor/index.html:63
-#: src/splent_io/splent_feature_node_monitor/templates/node_monitor/index.html:85
+#: src/splent_io/splent_feature_node_monitor/templates/node_monitor/index.html:62
+#: src/splent_io/splent_feature_node_monitor/templates/node_monitor/index.html:84
 #, python-format
 msgid "until %(time)s"
 msgstr "hasta las %(time)s"
 
-#: src/splent_io/splent_feature_node_monitor/templates/node_monitor/index.html:64
-#: src/splent_io/splent_feature_node_monitor/templates/node_monitor/index.html:84
+#: src/splent_io/splent_feature_node_monitor/templates/node_monitor/index.html:63
+#: src/splent_io/splent_feature_node_monitor/templates/node_monitor/index.html:83
 msgid "No booking right now."
 msgstr "Ninguna reserva ahora mismo."
 
-#: src/splent_io/splent_feature_node_monitor/templates/node_monitor/index.html:67
+#: src/splent_io/splent_feature_node_monitor/templates/node_monitor/index.html:66
 msgid "Disk"
 msgstr "Disco"
 
-#: src/splent_io/splent_feature_node_monitor/templates/node_monitor/index.html:71
+#: src/splent_io/splent_feature_node_monitor/templates/node_monitor/index.html:70
 msgid "Heaviest processes"
 msgstr "Procesos que más ocupan"
 
-#: src/splent_io/splent_feature_node_monitor/templates/node_monitor/index.html:73
+#: src/splent_io/splent_feature_node_monitor/templates/node_monitor/index.html:72
 msgid "User"
 msgstr "Usuario"
 
-#: src/splent_io/splent_feature_node_monitor/templates/node_monitor/index.html:73
+#: src/splent_io/splent_feature_node_monitor/templates/node_monitor/index.html:72
 msgid "Process"
 msgstr "Proceso"
 
-#: src/splent_io/splent_feature_node_monitor/templates/node_monitor/index.html:86
+#: src/splent_io/splent_feature_node_monitor/templates/node_monitor/index.html:85
 #, python-format
 msgid "Updated %(when)s"
 msgstr "Actualizado %(when)s"
+
+#~ msgid ""
+#~ "What each machine is doing right "
+#~ "now, refreshed every few seconds. The"
+#~ " line on the memory bar marks "
+#~ "what is booked: real use above it"
+#~ " means something is running outside "
+#~ "its booking."
+#~ msgstr ""
+#~ "Lo que hace cada equipo ahora "
+#~ "mismo, actualizado cada pocos segundos. "
+#~ "La raya de la barra de memoria "
+#~ "marca lo reservado: si el uso real"
+#~ " la pasa, algo está corriendo fuera"
+#~ " de su reserva."
 
