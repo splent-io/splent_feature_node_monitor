@@ -5,7 +5,13 @@ import math
 
 import pytest
 
-from splent_io.splent_feature_node_monitor.services import MAX_PROCS, _thin, clean
+from splent_io.splent_feature_node_monitor.services import (
+    MAX_CPU_KINDS,
+    MAX_PROCS,
+    _thin,
+    clean,
+    clean_specs,
+)
 
 
 def good(**over):
@@ -115,3 +121,42 @@ def test_long_histories_are_thinned_but_keep_the_last_point():
     thin = _thin(points, 120)
     assert len(thin) == 120 and thin[0] == 0 and thin[-1] == 999
     assert _thin([1, 2, 3], 120) == [1, 2, 3]
+
+
+# -- the technical sheet ----------------------------------------------------
+
+
+@pytest.mark.parametrize("value", [None, "DGX", 3, ["a"], {}])
+def test_what_is_not_a_sheet_is_an_empty_one(value):
+    assert clean_specs(value) == {}
+
+
+def test_a_sheet_keeps_only_what_it_knows():
+    sheet = clean_specs(
+        {
+            "product": "NVIDIA DGX Spark\x00\n",
+            "gpu": "x" * 500,
+            "cuda": "  ",
+            "cores": 20.4,
+            "cpu": [{"model": "Cortex-X925", "cores": "10"}, "junk", {"model": ""}],
+            "secret": "kept nowhere",
+        }
+    )
+    assert sheet == {
+        "product": "NVIDIA DGX Spark",
+        "gpu": "x" * 100,
+        "cores": 20,
+        "cpu": [{"model": "Cortex-X925", "cores": 10}],
+    }
+
+
+@pytest.mark.parametrize("cores", ["many", True, -3, float("nan"), None])
+def test_a_sheet_without_sane_cores_leaves_them_out(cores):
+    assert "cores" not in clean_specs({"cores": cores, "arch": "aarch64"})
+
+
+def test_a_sheet_keeps_a_few_kinds_of_cpu():
+    sheet = clean_specs({"cpu": [{"model": f"core {i}"} for i in range(50)]})
+    assert len(sheet["cpu"]) == MAX_CPU_KINDS
+    assert sheet["cpu"][0] == {"model": "core 0", "cores": None}
+    assert clean_specs({"cpu": "Cortex"}) == {}

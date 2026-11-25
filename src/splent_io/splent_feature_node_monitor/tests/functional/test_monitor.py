@@ -8,7 +8,7 @@ import pytest
 from splent_framework.db import db
 from splent_framework.helpers.test_helpers_auth import login
 from splent_io.splent_feature_auth.models import User
-from splent_io.splent_feature_node_monitor.models import NodeSample
+from splent_io.splent_feature_node_monitor.models import NodeSample, NodeSpec
 from splent_io.splent_feature_node_monitor.services import NodeMonitorService
 from splent_io.splent_feature_reservations.models import CONFIRMED, Reservation
 
@@ -29,6 +29,7 @@ def setup(test_app, monkeypatch):
         monkeypatch.setitem(test_app.config, key, value)
     with test_app.app_context():
         db.session.query(NodeSample).delete()
+        db.session.query(NodeSpec).delete()
         db.session.query(Reservation).delete()
         db.session.commit()
 
@@ -321,3 +322,112 @@ def test_the_page_reads_in_english(test_app, client, monkeypatch):
         session["locale"] = "en"
     html = client.get("/machines").get_data(as_text=True)
     assert "Machines" in html and "No data yet" in html
+
+
+# -- the technical sheet ----------------------------------------------------
+
+SPARK = {
+    "product": "NVIDIA DGX Spark",
+    "arch": "aarch64",
+    "kernel": "6.11.0-1016-nvidia",
+    "cores": 20,
+    "os": "Ubuntu 24.04.3 LTS",
+    "dgx_os": "7.2.3",
+    "cpu": [
+        {"model": "Cortex-X925", "cores": 10},
+        {"model": "Cortex-A725", "cores": 10},
+    ],
+    "gpu": "NVIDIA GB10",
+    "driver": "580.95.05",
+    "compute_cap": "12.1",
+    "cuda": "13.0",
+}
+
+
+def _sheet(app, node):
+    with app.app_context():
+        row = db.session.get(NodeSpec, node)
+        return None if row is None else row.sheet
+
+
+def test_a_reading_may_bring_the_technical_sheet(test_app, client):
+    assert _post(client, _reading(specs=SPARK)).status_code == 204
+    assert _sheet(test_app, 1) == SPARK
+    # The readings in between do not carry it, and it stays.
+    _post(client, _reading())
+    assert _sheet(test_app, 1) == SPARK
+    # A new one replaces it.
+    _post(client, _reading(specs={"product": "NVIDIA DGX Spark", "cuda": "13.1"}))
+    assert _sheet(test_app, 1) == {"product": "NVIDIA DGX Spark", "cuda": "13.1"}
+    assert _sheet(test_app, 2) is None
+
+
+@pytest.mark.parametrize("specs", ["DGX", ["a"], {"nonsense": 1}, {"cores": "many"}])
+def test_a_bad_sheet_does_not_lose_the_reading(test_app, client, specs):
+    assert _post(client, _reading(specs=specs)).status_code == 204
+    with test_app.app_context():
+        assert db.session.query(NodeSample).count() == 1
+    assert _sheet(test_app, 1) is None
+
+
+def test_the_live_readings_leave_the_sheet_out(test_app, client):
+    _user(test_app, "ada@us.es")
+    _post(client, _reading(specs=SPARK))
+    login(client, "ada@us.es", "test1234")
+    for node in client.get("/machines/api/live?history=1").get_json()["nodes"]:
+        assert "specs" not in node
+
+
+def test_the_machines_page_shows_the_technical_sheet(test_app, client):
+    _user(test_app, "ada@us.es")
+    _post(client, _reading(specs=SPARK))
+    login(client, "ada@us.es", "test1234")
+    html = client.get("/machines").get_data(as_text=True)
+    assert html.count("Ficha técnica") == 2
+    for shown in (
+        "<dt>Modelo</dt><dd>NVIDIA DGX Spark</dd>",
+        "<dd>Cortex-X925 · 10 núcleos</dd><dd>Cortex-A725 · 10 núcleos</dd>",
+        "<dd>NVIDIA GB10 · capacidad de cómputo 12.1</dd>",
+        "<dd>580.95.05</dd>",
+        "<dt>CUDA</dt><dd>13.0</dd>",
+        "<dd>Ubuntu 24.04.3 LTS</dd>",
+        "<dt>DGX OS</dt><dd>7.2.3</dd>",
+        "<dd>121 GB</dd>",
+    ):
+        assert shown in html, shown
+    # Spark 2 has not sent its sheet.
+    assert html.count("La máquina aún no la ha enviado.") == 1
+
+
+def test_a_sheet_with_only_the_cores_says_them(test_app, client):
+    _user(test_app, "ada@us.es")
+    _post(client, _reading(specs={"cores": 8, "arch": "x86_64"}))
+    login(client, "ada@us.es", "test1234")
+    html = client.get("/machines").get_data(as_text=True)
+    assert "<dt>CPU</dt><dd>8 núcleos</dd>" in html
+    assert "<dd>x86_64</dd>" in html
+
+
+def test_other_features_add_rows_to_the_sheet(test_app, client, monkeypatch):
+    from markupsafe import Markup
+
+    seen = []
+
+    def rows(node):
+        seen.append(node)
+        return Markup(f"<dt>Rack</dt><dd>B{node}</dd>")
+
+    real = test_app.jinja_env.globals["get_template_hooks"]
+
+    def hooks(name, *args, **kwargs):
+        found = list(real(name, *args, **kwargs))
+        return found + [rows] if name == "node_monitor.machine.specs" else found
+
+    monkeypatch.setitem(test_app.jinja_env.globals, "get_template_hooks", hooks)
+    _user(test_app, "ada@us.es")
+    login(client, "ada@us.es", "test1234")
+    html = client.get("/machines").get_data(as_text=True)
+    assert seen == [1, 2]
+    # Even before the machines send their sheet.
+    assert "<dt>Rack</dt><dd>B1</dd>" in html and "<dt>Rack</dt><dd>B2</dd>" in html
+    assert "La máquina aún no la ha enviado." not in html

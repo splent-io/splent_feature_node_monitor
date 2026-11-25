@@ -13,6 +13,7 @@ from splent_io.splent_feature_node_monitor import node_monitor_bp
 from splent_io.splent_feature_node_monitor.services import (
     MAX_BODY,
     clean,
+    clean_specs,
     node_names,
 )
 
@@ -35,7 +36,7 @@ def _no_store(response):
 def index():
     return render_template(
         "node_monitor/index.html",
-        nodes=monitor.live(admin=_is_admin(), history=True),
+        nodes=monitor.live(admin=_is_admin(), history=True, specs=True),
         admin=_is_admin(),
     )
 
@@ -51,7 +52,9 @@ def live():
 @exempt
 def telemetry():
     """A reading from a machine's agent: JSON, with the shared token as a
-    bearer. 204 when stored; 503 while no token is configured."""
+    bearer. 204 when stored; 503 while no token is configured. A technical
+    sheet that comes with it is kept if it holds anything sane; a bad one
+    does not lose the reading."""
     token = current_app.config.get("NODE_MONITOR_TOKEN") or ""
     if not token:
         return jsonify(error="telemetry is off"), 503
@@ -72,4 +75,5 @@ def telemetry():
     except ValueError as e:
         return jsonify(error=f"bad field: {e}" if str(e) else "bad json"), 400
     monitor.record(fields)
+    monitor.record_specs(fields["node"], clean_specs(payload.get("specs")))
     return "", 204

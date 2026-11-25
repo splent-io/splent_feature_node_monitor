@@ -30,6 +30,13 @@
 .nm-procs th { font-weight: 600; color: var(--s-text-muted, #5d6b82); font-size: .75rem; text-transform: uppercase; }
 .nm-procs td, .nm-procs th { padding: .2rem .3rem; border-bottom: 1px solid var(--s-border-light, #edf0f5); }
 .nm-procs td.r, .nm-procs th.r { text-align: right; }
+.nm-sheet { margin-top: .9rem; border-top: 1px solid var(--s-border-light, #edf0f5); padding-top: .6rem; }
+.nm-sheet summary { font-size: .75rem; text-transform: uppercase; letter-spacing: .04em; color: var(--s-text-muted, #5d6b82); cursor: pointer; }
+.nm-sheet dl { display: grid; grid-template-columns: max-content 1fr; gap: .3rem .9rem; margin: .6rem 0 0; font-size: .85rem; }
+.nm-sheet dt { grid-column: 1; font-weight: 600; color: var(--s-text-secondary, #5b6678); }
+.nm-sheet dd { grid-column: 2; margin: 0; overflow-wrap: anywhere; }
+.nm-sheet code { font-size: .8rem; color: inherit; }
+.nm-sheet p { margin: .5rem 0 0; font-size: .85rem; }
 </style>
 
 <div class="mb-3">
@@ -65,6 +72,33 @@
 
     <div class="nm-section">{{ _('Disk') }}</div>
     <div class="small"><b data-f="disk">{{ val(n.disk_used_gb) }}</b> {{ _('of') }} <b data-f="disktotal">{{ val(n.disk_total_gb) }}</b> GB</div>
+
+    {#- What the machine is, as its agent says it now and then. Other features
+        add rows (<dt>/<dd> pairs) through node_monitor.machine.specs, which
+        is called with the machine's number. #}
+    {% set sheet = n.specs or {} %}
+    {% set more %}{% for h in get_template_hooks('node_monitor.machine.specs') %}{{ h(n.n) }}{% endfor %}{% endset %}
+    <details class="nm-sheet">
+      <summary>{{ _('Technical sheet') }}</summary>
+      {% if sheet or more|trim %}
+      <dl>
+        {% if sheet.product %}<dt>{{ _('Model') }}</dt><dd>{{ sheet.product }}</dd>{% endif %}
+        {% if sheet.cpu %}<dt>CPU</dt>{% for c in sheet.cpu %}<dd>{{ c.model }}{% if c.cores %} · {{ _('%(count)s cores', count=c.cores) }}{% endif %}</dd>{% endfor %}
+        {% elif sheet.cores %}<dt>CPU</dt><dd>{{ _('%(count)s cores', count=sheet.cores) }}</dd>{% endif %}
+        {% if sheet.arch %}<dt>{{ _('Architecture') }}</dt><dd>{{ sheet.arch }}</dd>{% endif %}
+        {% if n.mem_total_gb %}<dt>{{ _('Memory') }}</dt><dd>{{ val(n.mem_total_gb) }} GB</dd>{% endif %}
+        {% if sheet.gpu %}<dt>GPU</dt><dd>{{ sheet.gpu }}{% if sheet.compute_cap %} · {{ _('compute capability %(version)s', version=sheet.compute_cap) }}{% endif %}</dd>{% endif %}
+        {% if sheet.driver %}<dt>{{ _('NVIDIA driver') }}</dt><dd>{{ sheet.driver }}</dd>{% endif %}
+        {% if sheet.cuda %}<dt>CUDA</dt><dd>{{ sheet.cuda }}</dd>{% endif %}
+        {% if sheet.os %}<dt>{{ _('System') }}</dt><dd>{{ sheet.os }}</dd>{% endif %}
+        {% if sheet.dgx_os %}<dt>DGX OS</dt><dd>{{ sheet.dgx_os }}</dd>{% endif %}
+        {% if sheet.kernel %}<dt>Kernel</dt><dd>{{ sheet.kernel }}</dd>{% endif %}
+        {{ more }}
+      </dl>
+      {% else %}
+      <p class="text-muted">{{ _('The machine has not sent it yet.') }}</p>
+      {% endif %}
+    </details>
 
     {% if admin %}
     <div class="nm-section">{{ _('Heaviest processes') }}</div>

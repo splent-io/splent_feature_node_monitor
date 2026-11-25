@@ -38,3 +38,25 @@ class NodeSample(db.Model):
 
     def __repr__(self):
         return f"NodeSample<{self.node} {self.at:%H:%M:%S}>"
+
+
+class NodeSpec(db.Model):
+    """What a machine is, as its agent last said: its technical sheet."""
+
+    __tablename__ = "node_spec"
+
+    node = db.Column(db.Integer, primary_key=True)
+    #: JSON, as ``services.clean_specs`` leaves it.
+    specs = db.Column(db.Text, nullable=False, default="{}")
+    updated_at = db.Column(db.DateTime, nullable=False)
+
+    @property
+    def sheet(self) -> dict:
+        try:
+            value = json.loads(self.specs or "{}")
+        except ValueError:
+            return {}
+        return value if isinstance(value, dict) else {}
+
+    def __repr__(self):
+        return f"NodeSpec<{self.node}>"

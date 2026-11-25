@@ -5,6 +5,9 @@ only what is sane, ``record`` stores it and forgets what is older than the
 history window, and ``live`` answers the pages: per machine, whether it is
 reporting, how busy its CPU, memory and GPU are, and how much of its memory
 is booked right now, so the real use can be read against the bookings.
+Now and then a reading also carries ``specs``, what the machine is:
+``clean_specs`` checks it and ``record_specs`` keeps the last one, for the
+machine's technical sheet.
 """
 
 import json
@@ -15,7 +18,7 @@ from flask import current_app
 from splent_framework.db import db
 from splent_framework.services.BaseService import BaseService
 
-from splent_io.splent_feature_node_monitor.models import NodeSample
+from splent_io.splent_feature_node_monitor.models import NodeSample, NodeSpec
 from splent_io.splent_feature_node_monitor.repositories import NodeSampleRepository
 
 #: The most processes kept from one reading.
@@ -117,6 +120,55 @@ def clean(payload, node_count) -> dict:
     return fields
 
 
+#: The texts of a technical sheet, with the most characters kept of each.
+SPEC_TEXTS = {
+    "product": 100,
+    "arch": 20,
+    "kernel": 100,
+    "os": 100,
+    "dgx_os": 40,
+    "gpu": 100,
+    "driver": 40,
+    "compute_cap": 10,
+    "cuda": 20,
+}
+#: The most kinds of CPU kept (a DGX Spark has two).
+MAX_CPU_KINDS = 8
+
+
+def clean_specs(value) -> dict:
+    """A technical sheet, with only what is known and sane: {} for
+    anything that is not one."""
+    if not isinstance(value, dict):
+        return {}
+    out = {}
+    for name, size in SPEC_TEXTS.items():
+        text = _text(value.get(name), size).strip()
+        if text:
+            out[name] = text
+    try:
+        cores = _number(value.get("cores"), 0, 10**5, optional=True, whole=True)
+    except (TypeError, ValueError):
+        cores = None
+    if cores:
+        out["cores"] = cores
+    cpus = []
+    listed = value.get("cpu")
+    for cpu in listed if isinstance(listed, list) else []:
+        if not isinstance(cpu, dict):
+            continue
+        model = _text(cpu.get("model"), 100).strip()
+        try:
+            count = _number(cpu.get("cores"), 0, 10**5, optional=True, whole=True)
+        except (TypeError, ValueError):
+            count = None
+        if model:
+            cpus.append({"model": model, "cores": count or None})
+    if cpus:
+        out["cpu"] = cpus[:MAX_CPU_KINDS]
+    return out
+
+
 def _gb(mb) -> float:
     return round((mb or 0) / 1024, 1)
 
@@ -145,8 +197,20 @@ class NodeMonitorService(BaseService):
         db.session.commit()
         return sample
 
-    def live(self, *, admin=False, history=False, now=None) -> list[dict]:
-        """What each machine is doing, for the pages: one dict per machine."""
+    def record_specs(self, node, specs, at=None) -> None:
+        """Keep ``specs`` (as ``clean_specs`` leaves it) as the technical
+        sheet of ``node``; an empty one changes nothing."""
+        if not specs:
+            return
+        row = db.session.get(NodeSpec, node) or NodeSpec(node=node)
+        row.specs = json.dumps(specs, separators=(",", ":"), sort_keys=True)
+        row.updated_at = at or utcnow()
+        db.session.add(row)
+        db.session.commit()
+
+    def live(self, *, admin=False, history=False, specs=False, now=None) -> list[dict]:
+        """What each machine is doing, for the pages: one dict per machine.
+        With ``specs``, also its technical sheet ({} until it sends one)."""
         from splent_io.splent_feature_reservations import timeutil
         from splent_io.splent_feature_reservations.services import ReservationService
 
@@ -154,6 +218,7 @@ class NodeMonitorService(BaseService):
         stale = _cfg("NODE_MONITOR_STALE_SECONDS", 30)
         window = timedelta(minutes=_cfg("NODE_MONITOR_HISTORY_MINUTES", 60))
         booked = ReservationService().now_by_node()
+        sheets = {row.node: row.sheet for row in NodeSpec.query.all()} if specs else {}
         out = []
         for n, name in enumerate(node_names(), start=1):
             s = self.repository.latest(n)
@@ -197,6 +262,8 @@ class NodeMonitorService(BaseService):
                 )
                 if admin:
                     node["procs"] = s.proc_list
+            if specs:
+                node["specs"] = sheets.get(n) or {}
             if history:
                 points = _thin(self.repository.since(n, now - window))
                 node["history"] = {
