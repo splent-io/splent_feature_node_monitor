@@ -7,7 +7,9 @@ load, the memory (/proc/meminfo: on a DGX Spark the CPU and the GPU share
 it, and nvidia-smi says [N/A] for it), the GPU (nvidia-smi), the root disk
 and the heaviest processes, and posts them as JSON to SPARK_AGENT_URL with
 SPARK_AGENT_TOKEN as a bearer. SPARK_AGENT_NODE is the machine's number in
-the portal (1, 2...).
+the portal (1, 2...). At start, and then once an hour, the reading also
+carries ``specs``: what the machine is (model, CPU, GPU, driver, CUDA,
+system), for its technical sheet.
 
 Configuration comes from the environment (systemd reads it from
 /etc/spark-agent.env). The token is never written to the log.
@@ -16,14 +18,17 @@ Configuration comes from the environment (systemd reads it from
 import json
 import os
 import pwd
+import re
 import subprocess
 import sys
 import time
 import urllib.error
 import urllib.request
 
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 MAX_PROCS = 20
+#: Seconds between two technical sheets: they change only with an update.
+SPECS_EVERY = 3600
 
 
 # -- parsing (pure, tested) -------------------------------------------------
@@ -136,6 +141,56 @@ def heaviest(entries, on_gpu, user_of, size=MAX_PROCS):
     ]
 
 
+def cpu_models(lscpu_text):
+    """The CPU's cores by model, from lscpu: [(model, cores)]. A DGX Spark
+    has two kinds, each with its own block."""
+    found = []
+    model, per, count = None, 0, 1
+    for line in lscpu_text.splitlines() + ["Model name: "]:
+        key, _, value = line.partition(":")
+        key, value = key.strip(), value.strip()
+        if key == "Model name":
+            if model:
+                found.append((model, per * count))
+            model, per, count = value, 0, 1
+        elif key in ("Core(s) per socket", "Core(s) per cluster") and value.isdigit():
+            per = int(value)
+        elif key in ("Socket(s)", "Cluster(s)") and value.isdigit():
+            count = int(value)
+    return found
+
+
+def key_values(text):
+    """The KEY=value lines of a file like /etc/os-release, unquoted."""
+    out = {}
+    for line in text.splitlines():
+        key, sep, value = line.partition("=")
+        key = key.strip()
+        if sep and key and not key.startswith("#"):
+            out[key] = value.strip().strip("\"'")
+    return out
+
+
+def gpu_specs(csv_text):
+    """{gpu, driver[, compute_cap]} from nvidia-smi
+    --query-gpu=name,driver_version[,compute_cap] --format=csv,noheader;
+    {} if it answered something else."""
+    for line in csv_text.splitlines():
+        cells = [c.strip() for c in line.split(",")]
+        if len(cells) >= 2 and cells[0] and cells[1][:1].isdigit():
+            out = {"gpu": cells[0], "driver": cells[1]}
+            if len(cells) >= 3 and _maybe(cells[2]) is not None:
+                out["compute_cap"] = cells[2]
+            return out
+    return {}
+
+
+def cuda_version(smi_text):
+    """The CUDA version the driver supports, from nvidia-smi's header."""
+    found = re.search(r"CUDA Version:\s*([\d.]+)", smi_text)
+    return found.group(1) if found else ""
+
+
 # -- reading the machine ----------------------------------------------------
 
 
@@ -147,9 +202,21 @@ def _read(path):
 def _run(*args):
     try:
         return subprocess.run(
-            args, capture_output=True, text=True, timeout=4, check=False
+            args,
+            capture_output=True,
+            text=True,
+            timeout=4,
+            check=False,
+            env={**os.environ, "LC_ALL": "C"},
         ).stdout
     except (OSError, subprocess.TimeoutExpired):
+        return ""
+
+
+def _read_quietly(path):
+    try:
+        return _read(path)
+    except OSError:
         return ""
 
 
@@ -211,6 +278,39 @@ def reading(node, before):
     return payload, now
 
 
+def specs():
+    """What the machine is, for its technical sheet. Only what answers."""
+    uname = os.uname()
+    info = {
+        "arch": uname.machine,
+        "kernel": uname.release,
+        "cores": os.cpu_count() or 0,
+    }
+    system = key_values(_read_quietly("/etc/os-release")).get("PRETTY_NAME")
+    if system:
+        info["os"] = system
+    dgx = key_values(_read_quietly("/etc/dgx-release")).get("DGX_SWBUILD_VERSION")
+    if dgx:
+        info["dgx_os"] = dgx
+    product = _read_quietly("/sys/class/dmi/id/product_name").strip() or (
+        _read_quietly("/proc/device-tree/model").strip("\0\n ")
+    )
+    if product:
+        info["product"] = product
+    cpus = cpu_models(_run("lscpu"))
+    if cpus:
+        info["cpu"] = [{"model": m, "cores": c} for m, c in cpus]
+    query = "--query-gpu=name,driver_version"
+    info.update(
+        gpu_specs(_run("nvidia-smi", query + ",compute_cap", "--format=csv,noheader"))
+        or gpu_specs(_run("nvidia-smi", query, "--format=csv,noheader"))
+    )
+    cuda = cuda_version(_run("nvidia-smi"))
+    if cuda:
+        info["cuda"] = cuda
+    return info
+
+
 def post(url, token, payload, timeout=4):
     body = json.dumps(payload, separators=(",", ":")).encode()
     req = urllib.request.Request(
@@ -246,11 +346,19 @@ def main():
     before = cpu_times(_read("/proc/stat"))
     time.sleep(1)
     failing = False
+    next_specs = 0.0
     while True:
         started = time.monotonic()
         try:
             payload, before = reading(node, before)
+            if started >= next_specs:
+                try:
+                    payload["specs"] = specs()
+                except Exception as e:  # the sheet waits; the reading goes
+                    log(f"spark-agent: specs: {type(e).__name__}: {e}")
             post(url, token, payload)
+            if "specs" in payload:
+                next_specs = started + SPECS_EVERY
             if failing:
                 log("spark-agent: the portal answers again")
                 failing = False

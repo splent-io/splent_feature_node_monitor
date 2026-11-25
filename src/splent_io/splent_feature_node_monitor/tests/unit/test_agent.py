@@ -131,3 +131,96 @@ def test_a_post_carries_the_token_as_a_bearer(monkeypatch):
     assert seen["auth"] == "Bearer s3cret"
     assert seen["type"] == "application/json"
     assert seen["body"] == b'{"node":1}'
+
+
+LSCPU_SPARK = """Architecture:             aarch64
+  CPU op-mode(s):         64-bit
+CPU(s):                   20
+Vendor ID:                ARM
+  Model name:             Cortex-X925
+    Model:                1
+    Thread(s) per core:   1
+    Core(s) per socket:   10
+    Socket(s):            1
+  Model name:             Cortex-A725
+    Model:                1
+    Thread(s) per core:   1
+    Core(s) per socket:   10
+    Socket(s):            1
+"""
+
+LSCPU_PC = """Architecture:            x86_64
+  Model name:            AMD EPYC 7543 32-Core Processor
+    BIOS Model name:     AMD EPYC 7543 32-Core Processor
+    Thread(s) per core:  2
+    Core(s) per socket:  32
+    Socket(s):           2
+"""
+
+
+def test_the_cpu_is_told_by_model_and_cores():
+    assert agent.cpu_models(LSCPU_SPARK) == [("Cortex-X925", 10), ("Cortex-A725", 10)]
+    assert agent.cpu_models(LSCPU_PC) == [("AMD EPYC 7543 32-Core Processor", 64)]
+    assert agent.cpu_models("") == []
+
+
+def test_os_release_values_come_unquoted():
+    text = "PRETTY_NAME=\"Ubuntu 24.04.3 LTS\"\n# comment\nID=ubuntu\nNAME='x'\n"
+    assert agent.key_values(text) == {
+        "PRETTY_NAME": "Ubuntu 24.04.3 LTS",
+        "ID": "ubuntu",
+        "NAME": "x",
+    }
+
+
+def test_gpu_specs_from_nvidia_smi():
+    assert agent.gpu_specs("NVIDIA GB10, 580.95.05, 12.1\n") == {
+        "gpu": "NVIDIA GB10",
+        "driver": "580.95.05",
+        "compute_cap": "12.1",
+    }
+    assert agent.gpu_specs("NVIDIA GB10, 580.95.05\n") == {
+        "gpu": "NVIDIA GB10",
+        "driver": "580.95.05",
+    }
+    # An older driver that does not know a field says so instead.
+    assert agent.gpu_specs('Field "compute_cap" is not a valid field to query.\n') == {}
+
+
+def test_cuda_version_from_the_header():
+    header = (
+        "| NVIDIA-SMI 580.95.05   Driver Version: 580.95.05   CUDA Version: 13.0     |"
+    )
+    assert agent.cuda_version(header) == "13.0"
+    assert agent.cuda_version("") == ""
+
+
+def test_the_sheet_says_only_what_answers(monkeypatch):
+    files = {"/etc/os-release": 'PRETTY_NAME="Ubuntu 24.04.3 LTS"\n'}
+
+    def read(path):
+        if path not in files:
+            raise OSError(path)
+        return files[path]
+
+    def run(*args):
+        if args[0] == "lscpu":
+            return LSCPU_SPARK
+        if args == ("nvidia-smi",):
+            return "CUDA Version: 13.0"
+        if "compute_cap" in args[1]:
+            return 'Field "compute_cap" is not a valid field to query.\n'
+        return "NVIDIA GB10, 580.95.05\n"
+
+    monkeypatch.setattr(agent, "_read", read)
+    monkeypatch.setattr(agent, "_run", run)
+    sheet = agent.specs()
+    assert sheet["os"] == "Ubuntu 24.04.3 LTS"
+    assert sheet["gpu"] == "NVIDIA GB10" and sheet["driver"] == "580.95.05"
+    assert sheet["cuda"] == "13.0" and "compute_cap" not in sheet
+    assert sheet["cpu"] == [
+        {"model": "Cortex-X925", "cores": 10},
+        {"model": "Cortex-A725", "cores": 10},
+    ]
+    assert "product" not in sheet and "dgx_os" not in sheet
+    assert sheet["arch"] and sheet["kernel"]
