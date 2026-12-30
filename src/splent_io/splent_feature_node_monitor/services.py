@@ -12,9 +12,10 @@ machine's technical sheet.
 
 import json
 import math
-from datetime import datetime, timedelta, timezone
+from datetime import timedelta
 
 from flask import current_app
+from splent_framework.dates import utcnow
 from splent_framework.db import db
 from splent_framework.services.BaseService import BaseService
 
@@ -27,10 +28,6 @@ MAX_PROCS = 20
 MAX_POINTS = 120
 #: The largest reading accepted, in bytes.
 MAX_BODY = 64 * 1024
-
-
-def utcnow() -> datetime:
-    return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
 def node_names() -> list[str]:
