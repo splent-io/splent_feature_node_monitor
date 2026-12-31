@@ -20,7 +20,10 @@ from splent_framework.db import db
 from splent_framework.services.BaseService import BaseService
 
 from splent_io.splent_feature_node_monitor.models import NodeSample, NodeSpec
-from splent_io.splent_feature_node_monitor.repositories import NodeSampleRepository
+from splent_io.splent_feature_node_monitor.repositories import (
+    NodeSampleRepository,
+    NodeSpecRepository,
+)
 
 #: The most processes kept from one reading.
 MAX_PROCS = 20
@@ -181,6 +184,7 @@ def _thin(samples, size=MAX_POINTS):
 class NodeMonitorService(BaseService):
     def __init__(self):
         super().__init__(NodeSampleRepository())
+        self.specs = NodeSpecRepository()
 
     def record(self, fields, at=None) -> NodeSample:
         at = at or utcnow()
@@ -199,7 +203,7 @@ class NodeMonitorService(BaseService):
         sheet of ``node``; an empty one changes nothing."""
         if not specs:
             return
-        row = db.session.get(NodeSpec, node) or NodeSpec(node=node)
+        row = self.specs.get_by_id(node) or NodeSpec(node=node)
         row.specs = json.dumps(specs, separators=(",", ":"), sort_keys=True)
         row.updated_at = at or utcnow()
         db.session.add(row)
@@ -215,7 +219,7 @@ class NodeMonitorService(BaseService):
         stale = _cfg("NODE_MONITOR_STALE_SECONDS", 30)
         window = timedelta(minutes=_cfg("NODE_MONITOR_HISTORY_MINUTES", 60))
         booked = ReservationService().now_by_node()
-        sheets = {row.node: row.sheet for row in NodeSpec.query.all()} if specs else {}
+        sheets = {row.node: row.sheet for row in self.specs.all()} if specs else {}
         out = []
         for n, name in enumerate(node_names(), start=1):
             s = self.repository.latest(n)

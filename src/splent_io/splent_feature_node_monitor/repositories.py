@@ -1,7 +1,7 @@
 from splent_framework.db import db
 from splent_framework.repositories.BaseRepository import BaseRepository
 
-from splent_io.splent_feature_node_monitor.models import NodeSample
+from splent_io.splent_feature_node_monitor.models import NodeSample, NodeSpec
 
 
 class NodeSampleRepository(BaseRepository):
@@ -30,3 +30,11 @@ class NodeSampleRepository(BaseRepository):
             .filter(NodeSample.at < before)
             .delete(synchronize_session=False)
         )
+
+
+class NodeSpecRepository(BaseRepository):
+    def __init__(self):
+        super().__init__(NodeSpec)
+
+    def all(self) -> list[NodeSpec]:
+        return NodeSpec.query.all()
